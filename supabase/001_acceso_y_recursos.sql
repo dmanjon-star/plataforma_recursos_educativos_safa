@@ -163,6 +163,12 @@ drop trigger if exists proteger_ultimo_admin on public.perfiles;
 create trigger proteger_ultimo_admin before update or delete on public.perfiles
   for each row execute function public.proteger_ultimo_admin();
 
+-- Las funciones de los disparadores no se llaman desde la API.
+-- (soy_admin y tengo_acceso sí quedan para «authenticated»: las usan las
+--  reglas RLS y solo responden sobre la propia persona.)
+revoke execute on function public.proteger_ultimo_admin() from public, anon, authenticated;
+revoke execute on function public.marcar_cambio() from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 6. Gancho «Before User Created»: solo correos dados de alta
 --    Supabase lo llama antes de crear una cuenta de acceso. Si el correo no

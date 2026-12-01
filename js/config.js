@@ -16,9 +16,9 @@
  */
 window.EDU_CLOUD = window.EDU_CLOUD || {
   /** Dirección del proyecto, por ejemplo https://abcdefgh.supabase.co */
-  supabaseUrl: "",
+  supabaseUrl: "https://umdehpddkxlsmafaiehl.supabase.co",
   /** Clave pública (anon / publishable). */
-  supabaseAnonKey: "",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVtZGVocGRka3hsc21hZmFpZWhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwODMxMjAsImV4cCI6MjExMTY1OTEyMH0.WiwdZXuon5L_KXe6CNn8MnPi4ykvyXjcC8N0uuILk0M",
   /** Dirección pública de la plataforma: el enlace del correo vuelve aquí. */
   siteUrl: "https://dmanjon-star.github.io/plataforma_recursos_educativos_safa/"
 };
