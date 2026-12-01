@@ -10,21 +10,20 @@ Una web sencilla para que los docentes **busquen, filtren y usen** recursos educ
 - **3 categorías y 19 secciones** (subcategorías) del Excel, cada una con sus criterios.
 - **Docentes**: buscar, filtrar por categoría, sección, materia y curso, abrir y descargar.
 - **Administración**: añadir, editar y borrar recursos, categorías y cuentas; copias de seguridad.
+- **Entrar sin contraseña**: cada persona escribe su correo y recibe un enlace (y un código de 6 cifras) para entrar. El enlace sirve una vez y dura 15 minutos.
+- **Datos compartidos**: cuentas, recursos y categorías se guardan en **Supabase**, así todo el profesorado ve lo mismo desde cualquier dispositivo.
 - **Revisión automática** al añadir: comprueba la utilidad educativa (si no la tiene, no se publica y se explica por qué), detecta duplicados, elige la sección o **propone una sección nueva** con nombre y criterios.
 - **Accesible** (WCAG 2.1 AA, 0 fallos en axe-core): teclado, lector de pantalla, alto contraste, letra grande, botones grandes con icono y texto. Funciona en ordenador y tableta.
 
 ## Cómo abrirla
 
-Sin instalar nada: abre `index.html` con Chrome, Edge, Firefox o Safari.
+La plataforma está publicada en GitHub Pages: <https://dmanjon-star.github.io/plataforma_recursos_educativos_safa/>.
 
-Cuentas de prueba (cámbialas al entrar por primera vez):
+Para que funcione hace falta, una sola vez, crear el proyecto de Supabase, conectar Brevo para enviar los correos y poner los datos del proyecto en `js/config.js`. Los pasos están en **[Configurar Supabase y Brevo](docs/CONFIGURAR_SUPABASE.md)**.
 
-| Tipo | Usuario | Contraseña |
-|---|---|---|
-| Docente | `docente` | `Docente2026!` |
-| Administración | `admin` | `Admin2026!` |
+Ya no hay cuentas de prueba: la primera cuenta de administración se crea con `supabase/002_primera_cuenta_admin.sql` y el resto desde ⚙️ **Administrar › 👥 Cuentas**.
 
-Para publicarla, sube la carpeta a cualquier alojamiento estático (GitHub Pages, Nginx, Apache…).
+Se puede publicar en cualquier alojamiento estático (GitHub Pages, Nginx, Apache…). El enlace del correo necesita que la web se abra desde su dirección pública (no con `file://`).
 
 ## Documentación
 
@@ -32,6 +31,7 @@ Para publicarla, sube la carpeta a cualquier alojamiento estático (GitHub Pages
 |---|---|
 | [Guía para docentes](docs/GUIA_DOCENTES.md) | Docentes |
 | [Guía para administración](docs/GUIA_ADMINISTRADORES.md) | Equipo de administración |
+| [Configurar Supabase y Brevo](docs/CONFIGURAR_SUPABASE.md) | Puesta en marcha (una vez) |
 | [Arquitectura y modelo de datos](docs/ARQUITECTURA.md) | Equipo técnico: estructura, datos, permisos, algoritmos y decisiones |
 | [Mensajes de alerta y textos de ayuda](docs/MENSAJES.md) | Revisión de textos |
 
@@ -41,14 +41,17 @@ Para publicarla, sube la carpeta a cualquier alojamiento estático (GitHub Pages
 index.html            Pantallas: entrar, catálogo, administrar, ayuda
 css/styles.css        Diseño accesible y adaptable
 js/data-catalogo.js   Recursos generados desde el Excel
-js/data.js            Categorías, criterios, reglas de validación, recursos del documento, cuentas de prueba
+js/data.js            Categorías, criterios, reglas de validación, recursos del documento
 js/utils.js           Texto, similitud (Levenshtein, Dice), duplicados, SHA-256
-js/storage.js         Guardado en el navegador, importar y exportar
-js/auth.js            Inicio de sesión y permisos
+js/config.js          Dirección y clave pública del proyecto de Supabase
+js/cloud.js           Cliente mínimo de Supabase (acceso y base de datos), sin librerías
+js/storage.js         Guardado en Supabase (solo lo que cambia), importar y exportar
+js/auth.js            Acceso con enlace en el correo, cuentas y permisos
 js/classifier.js      Validación educativa, clasificación y propuesta de secciones
 js/app.js             Interfaz
 herramientas/         Generador del catálogo desde el Excel
-pruebas/              Pruebas automáticas
+pruebas/              Pruebas automáticas (con un Supabase de mentira)
+supabase/             Tablas, reglas de seguridad y plantilla del correo
 ```
 
 ## Pruebas
@@ -61,8 +64,8 @@ node --test pruebas/*.test.js
 node pruebas/e2e.js
 ```
 
-La segunda necesita Playwright con Chromium.
+La segunda necesita Playwright con Chromium. Las dos usan un Supabase de mentira (`pruebas/supabase-falso.js`): no tocan el proyecto real.
 
-## Aviso de seguridad
+## Seguridad
 
-Como pide la especificación, la web no usa servidor: los datos y las cuentas se guardan en el navegador. Esto vale para organizar el uso en el centro, pero no es una protección fuerte. Para publicarla en Internet con garantías, el inicio de sesión y el guardado deben pasar a un servidor (ver [Arquitectura](docs/ARQUITECTURA.md#7-seguridad)).
+Quién puede leer y cambiar cada dato lo decide **Supabase** con reglas de seguridad por fila (RLS), no el navegador. Solo pueden entrar los correos que administración ha dado de alta. Ver [Arquitectura](docs/ARQUITECTURA.md#7-seguridad).

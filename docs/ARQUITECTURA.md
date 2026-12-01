@@ -3,14 +3,17 @@
 Este documento describe cómo está construida la plataforma **Recursos SAFA** y por qué.
 Sigue el documento de especificaciones *«Plataforma de Recursos Educativos DUA»* y añade lo que pide la tarea: inicio de sesión, roles, categorías y subcategorías, clasificación automática, propuesta de categorías nuevas y descarte de recursos sin utilidad educativa.
 
+Desde la versión con **acceso por enlace en el correo**, cuentas, recursos y categorías se guardan en **Supabase** (base de datos y acceso). La web sigue siendo estática y sin librerías: habla con Supabase usando solo `fetch`.
+
 ## 1. Tecnologías
 
 | Decisión | Valor | Origen |
 |---|---|---|
 | Lenguajes | HTML5 semántico, CSS3, JavaScript ES6+ (Vanilla) | Especificación |
-| Dependencias | Ninguna: sin librerías, sin compilación, sin servidor | Especificación |
-| Arranque | Abrir `index.html` (también funciona con `file://`) | Especificación |
-| Datos | `localStorage` del navegador + semilla en `js/data*.js` | Especificación |
+| Dependencias | Ninguna librería ni compilación. Servicio externo: **Supabase** (plan gratuito) | Especificación + acceso por enlace |
+| Arranque | Abrir la dirección publicada (GitHub Pages). El enlace del correo no funciona con `file://` | Acceso por enlace |
+| Datos | **Supabase** (tablas `perfiles`, `recursos`, `categorias`) + semilla en `js/data*.js` | Acceso por enlace |
+| Acceso | Enlace o código de 6 cifras por correo (Supabase Auth + SMTP de Brevo), sin contraseñas | Acceso por enlace |
 | Importar / exportar | JSON y CSV | Especificación |
 | Accesibilidad | WCAG 2.1 AA: teclado, `aria-live`, foco visible, alto contraste | Especificación |
 | Duplicados | URL canónica → Levenshtein (≥ 0,85) → Levenshtein (≥ 0,70) + Dice (≥ 0,65) | Especificación |
@@ -21,15 +24,22 @@ Sigue el documento de especificaciones *«Plataforma de Recursos Educativos DUA�
 index.html                 Punto de entrada: inicio de sesión, catálogo, administración y ayuda
 css/styles.css             Tokens de color, diseño adaptable, alto contraste y letra grande
 js/data-catalogo.js        363 recursos generados desde el Excel (no editar a mano)
-js/data.js                 Listas fijas, categorías y criterios, reglas de validación, 12 recursos del documento, cuentas de prueba
+js/data.js                 Listas fijas, categorías y criterios, reglas de validación, 12 recursos del documento
 js/utils.js                Normalización, Levenshtein, Sørensen-Dice, detección de duplicados, SHA-256, escape de HTML
-js/storage.js              Guardado en localStorage, copia de seguridad JSON, lista CSV, importación
-js/auth.js                 Inicio de sesión, roles y permisos, gestión de cuentas
+js/config.js               Dirección y clave pública (anon) del proyecto de Supabase
+js/cloud.js                Cliente mínimo de Supabase con fetch: enviar y comprobar el enlace, renovar la sesión, leer y guardar
+js/storage.js              Guardado en Supabase (solo lo que cambia), preferencias, copia de seguridad JSON, lista CSV, importación
+js/auth.js                 Acceso con enlace en el correo, roles y permisos, gestión de cuentas
 js/classifier.js           Validación de utilidad educativa, clasificación automática, propuesta de categoría
 js/app.js                  Interfaz: vistas, filtros, fichas, formularios, panel de administración
 herramientas/generar_catalogo.py   Convierte el Excel en js/data-catalogo.js
 pruebas/clasificador.test.js       Pruebas de la lógica (node --test)
+pruebas/acceso.test.js             Pruebas del acceso y del guardado (node --test)
+pruebas/supabase-falso.js          Supabase de mentira en memoria para las pruebas
 pruebas/e2e.js                     Prueba con navegador real (Playwright)
+supabase/001_acceso_y_recursos.sql Tablas, reglas RLS, protección del último admin y gancho de altas
+supabase/002_primera_cuenta_admin.sql  Primera cuenta de administración
+supabase/plantilla-correo-acceso.html  Correo con el enlace y el código
 docs/                      Esta documentación y las guías de uso
 ```
 
@@ -44,18 +54,57 @@ flowchart LR
     AUTH[auth.js<br/>roles y permisos]
     CLS[classifier.js<br/>validar · clasificar · proponer]
     UT[utils.js<br/>texto · similitud · duplicados]
-    ST[storage.js<br/>localStorage · JSON · CSV]
+    ST[storage.js<br/>guardado · JSON · CSV]
+    CLOUD[cloud.js<br/>fetch a Supabase]
     DATA[(data.js + data-catalogo.js<br/>semilla y criterios)]
   end
+  subgraph Supabase
+    SAUTH[Auth<br/>enlace y código]
+    DB[(Postgres + RLS<br/>perfiles · recursos · categorias)]
+  end
+  BREVO[Brevo SMTP]
   UI --> AUTH
   UI --> CLS
   CLS --> UT
   UI --> ST
   ST --> DATA
   CLS --> DATA
+  AUTH --> CLOUD
+  ST --> CLOUD
+  CLOUD --> SAUTH
+  CLOUD --> DB
+  SAUTH --> BREVO
+  SAUTH -. gancho de altas .-> DB
 ```
 
-Orden de carga de los scripts (en `index.html`): datos → utilidades → almacenamiento → permisos → clasificador → interfaz.
+Orden de carga de los scripts (en `index.html`): datos → utilidades → configuración → cliente de Supabase → almacenamiento → permisos → clasificador → interfaz.
+
+### 3.1 Acceso con enlace en el correo
+
+```mermaid
+sequenceDiagram
+  actor D as Docente
+  participant W as Web (auth.js)
+  participant A as Supabase Auth
+  participant H as Gancho de altas
+  participant B as Brevo
+  D->>W: Escribe su correo
+  W->>A: POST /auth/v1/otp (redirect_to = web?acceso=1&next=…)
+  A->>H: ¿Está dado de alta? (solo la primera vez)
+  H-->>A: Sí / No (403, no se envía nada)
+  A->>B: Correo con enlace (token_hash) y código de 6 cifras
+  W-->>D: «Si tu correo está dado de alta, te hemos enviado un enlace»
+  D->>W: Abre el enlace → pantalla «Entrar»
+  D->>W: Pulsa «Entrar» (o escribe el código)
+  W->>A: POST /auth/v1/verify (un solo uso, 15 min)
+  A-->>W: Sesión (token de acceso + token de renovación)
+  W->>W: Lee su perfil (rol) y quita el enlace de la dirección
+```
+
+- **Caducidad:** 15 minutos (*Email OTP Expiration* = 900 s). **Un solo uso:** Supabase anula el enlace al usarlo y al pedir otro.
+- **Filtros de correo:** abrir el enlace no lo gasta; solo pulsar **Entrar**. Así no lo consumen los antivirus de correo que abren los enlaces.
+- **Destino:** el enlace siempre vuelve a `siteUrl` (y Supabase solo acepta las direcciones de *Redirect URLs*). La página de destino solo puede ser `catalogo`, `admin` o `ayuda`.
+- **Sesión:** se guarda en `localStorage` y se renueva sola; dura hasta pulsar **Salir**. Si la cuenta se borra o desactiva, la sesión deja de servir en la siguiente carga y Supabase ya no devuelve datos.
 
 ## 4. Modelo de datos
 
@@ -110,24 +159,31 @@ Se usa el esquema del documento de especificaciones y se le añaden los campos d
 
 Las categorías iniciales son las del Excel con interés alto o medio para el proyecto docente: *Educación y recursos docentes* (11 secciones), *Inteligencia artificial – Herramientas* (6) y *Formación y cursos* (2).
 
-### 4.3 Usuario
+### 4.3 Cuenta (tabla `perfiles`)
 
 | Campo | Descripción |
 |---|---|
-| `id`, `username`, `displayName` | Identificación |
-| `role` | `admin` o `docente` |
-| `salt`, `passwordHash` | Contraseña cifrada con SHA-256 y sal (nunca en texto plano) |
-| `active`, `createdAt` | Estado y fecha de alta |
+| `email` | Correo en minúsculas. Es la clave: con él se entra |
+| `nombre` | Nombre que se muestra |
+| `rol` | `admin` o `docente` |
+| `activo` | Si es `false`, no puede entrar ni leer datos |
+| `creado_en`, `creado_por` | Fecha de alta y quién la hizo |
+
+No hay contraseñas. Las cuentas de acceso de Supabase (`auth.users`) se crean solas la primera vez que la persona entra, y solo si su correo está en `perfiles`.
 
 ### 4.4 Almacenamiento
 
-| Clave | Contenido |
+| Dónde | Contenido |
 |---|---|
-| `localStorage.eduinclusiva_catalog_store_v1` | Recursos (nombre de clave del documento) |
-| `localStorage.eduinclusiva_categories_v1` | Categorías y criterios |
-| `localStorage.eduinclusiva_users_v1` | Cuentas |
+| Supabase `recursos` (`id`, `datos` jsonb, `orden`) | Un recurso por fila, con el esquema de 4.1. `orden`: los nuevos delante |
+| Supabase `categorias` (`id`, `datos` jsonb, `orden`) | Una categoría por fila, con sus secciones y criterios |
+| Supabase `perfiles` | Cuentas (4.3) |
+| `localStorage.eduinclusiva_cloud_session_v1` | Sesión de Supabase de ese dispositivo |
 | `localStorage.eduinclusiva_prefs_v1` | Alto contraste y letra grande |
-| `sessionStorage.eduinclusiva_session` | Sesión abierta (se cierra al cerrar la pestaña) |
+
+Si `recursos` y `categorias` están vacías, se usa la semilla y la primera persona de administración que entra la guarda. Al guardar, `storage.js` compara con lo último guardado y solo envía las filas nuevas o cambiadas, y borra las quitadas (en lotes de 100, uno detrás de otro). Si Supabase rechaza un cambio, la interfaz avisa y vuelve a cargar lo guardado.
+
+Los archivos subidos (máx. 1,5 MB) siguen dentro del recurso (`file.dataUrl`). Si se suben muchos, conviene pasarlos a Supabase Storage.
 
 ## 5. Permisos
 
@@ -135,13 +191,20 @@ Las categorías iniciales son las del Excel con interés alto o medio para el pr
 |---|:-:|:-:|
 | Ver, buscar y filtrar el catálogo | ✅ | ✅ |
 | Abrir enlaces y descargar archivos / lista CSV | ✅ | ✅ |
-| Cambiar su propia contraseña | ✅ | ✅ |
+| Entrar con su correo (enlace o código) | ✅ | ✅ |
 | Añadir, modificar y borrar recursos | ❌ | ✅ |
 | Crear, renombrar y borrar categorías y secciones | ❌ | ✅ |
-| Crear y borrar cuentas, cambiar contraseñas | ❌ | ✅ |
+| Dar de alta y borrar cuentas, enviar el enlace de acceso | ❌ | ✅ |
 | Importar, exportar y restaurar | ❌ | ✅ |
 
-Los permisos se comprueban en dos sitios: la interfaz oculta los botones y **cada función que cambia datos llama a `EduAuth.require()`** antes de actuar.
+Los permisos se comprueban en tres sitios: la interfaz oculta los botones, **cada función que cambia datos llama a `EduAuth.require()`** antes de actuar y, lo que de verdad protege los datos, **las reglas RLS de Supabase** (`supabase/001_acceso_y_recursos.sql`):
+
+| Tabla | Leer | Crear, cambiar, borrar |
+|---|---|---|
+| `perfiles` | La propia fila; administración, todas | Solo administración. Nunca la última cuenta de administración activa |
+| `recursos`, `categorias` | Cuentas activas | Solo administración |
+
+Sin sesión (`anon`) no se puede leer ninguna tabla.
 
 ## 6. Proceso al insertar un recurso
 
@@ -198,18 +261,24 @@ Con el catálogo inicial, el clasificador coincide con la clasificación manual 
 ## 7. Seguridad
 
 - **Inyección de código:** todo texto de usuarios o archivos se escapa con `escapeHtml()`; todos los enlaces pasan por `safeHref()` (solo `http`, `https` o archivos `data:` subidos).
-- **Contraseñas:** SHA-256 con sal aleatoria; bloqueo de 1 minuto tras 5 intentos fallidos; mismo mensaje para usuario o contraseña incorrectos.
-- **Cuentas de prueba:** se muestran en la pantalla de inicio solo mientras conserven su contraseña original.
+- **Sin contraseñas:** se entra con un enlace o un código de 6 cifras que llega al correo, de un solo uso y que caduca a los 15 minutos. Supabase limita los envíos (60 s entre enlaces para el mismo correo y un máximo por hora).
+- **Solo correos dados de alta:** el gancho *Before User Created* (`hook_solo_correos_dados_de_alta`) impide crear una cuenta de acceso con un correo que no esté en `perfiles`; a esos correos no se les envía nada. La pantalla responde lo mismo en los dos casos. Aviso: quien llame directamente a la API de Supabase sí puede distinguir un correo dado de alta de uno que no (respuesta 200 o 403).
+- **Permisos en el servidor:** reglas RLS en Supabase (ver 5). La clave `anon` de `js/config.js` es pública por diseño; la clave `service_role` y la clave SMTP de Brevo nunca van en la web.
+- **Enlace fuera de la dirección:** al entrar, el `token_hash` se quita de la barra de direcciones y del historial.
 - **Enlaces externos:** `target="_blank"` con `rel="noopener noreferrer"` y aviso para lectores de pantalla.
-- **Límite importante:** al no haber servidor (lo exige la especificación), el inicio de sesión y los permisos se comprueban en el navegador. Sirven para organizar el uso en el centro, pero no protegen frente a alguien que manipule el navegador. Para publicar en Internet con garantías, hay que llevar `auth.js` y el guardado a un servidor (por ejemplo, una API pequeña con base de datos). La separación en módulos lo facilita: `EduStorage` y `EduAuth` son los únicos puntos que habría que cambiar.
+- **Antes (versión sin servidor):** las cuentas y los permisos se comprobaban solo en el navegador. Con Supabase, ese límite desaparece: quien manipule el navegador solo puede ver lo que su cuenta ya podía ver.
 
 ## 8. Decisiones tomadas donde la especificación no era clara
 
 | Tema | Decisión (la opción más sencilla) |
 |---|---|
 | Algoritmo de categorización | Puntuación por palabras clave, explicable y editable |
-| Inicio de sesión sin servidor | Cuentas en `localStorage`, contraseñas con SHA-256 |
-| Registro de docentes | Lo hace la administración desde «Cuentas» (no hay autorregistro) |
+| Inicio de sesión | Enlace en el correo con Supabase Auth; correos enviados con Brevo. Sin contraseñas |
+| Cliente de Supabase | `fetch` directo a `/auth/v1` y `/rest/v1` en vez de la librería `supabase-js`, para seguir sin dependencias |
+| Enlace que gastan los filtros de correo | El enlace lleva a una pantalla con botón «Entrar»; también hay código de 6 cifras |
+| Registro de docentes | Lo hace la administración desde «Cuentas» con el correo (no hay autorregistro). La invitación es el mismo correo de acceso |
+| Cuentas de la versión anterior | No se pueden pasar solas (estaban en cada navegador y no tenían correo): se dan de alta de nuevo con su correo |
+| Recursos y categorías | Un recurso o una categoría por fila en JSON (`jsonb`), para no cambiar el modelo de datos de la interfaz |
 | Descripción, materia y nivel de los recursos del Excel | El Excel no los trae: descripción escrita a mano para los de interés alto, descripción tipo por sección para el resto, materia y nivel por sección y por pistas del nombre |
 | Enlaces personales del Excel | Se sustituyen por la portada del sitio y se quitan parámetros de seguimiento |
 | «Subcategoría» | En la interfaz se llama «sección», palabra más sencilla |

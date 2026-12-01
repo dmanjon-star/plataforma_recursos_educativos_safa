@@ -47,10 +47,12 @@ document.addEventListener("DOMContentLoaded", () => {
   /** Número de fichas que se ven por sección antes de pulsar «Ver todos». */
   const CARDS_PER_SECTION = 6;
 
-  function loadData() {
-    A.init();
-    catalog = S.loadCatalog();
-    categories = S.loadCategories();
+  /** Carga recursos y categorías de Supabase (después de entrar). */
+  async function loadData() {
+    const data = await S.loadAll(A.isAdmin());
+    catalog = data.catalog;
+    categories = data.categories;
+    if (data.seeded) toast("Catálogo inicial guardado en la base de datos.");
   }
 
   /* ==========================================================================
@@ -137,20 +139,37 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  /** Guarda el catálogo y avisa si el navegador no tiene espacio. */
-  function persistCatalog() {
-    if (!S.saveCatalog(catalog)) {
-      toast("No se ha podido guardar: el navegador no tiene espacio. Borra archivos grandes o descarga una copia.", "error");
-      return false;
+  /**
+   * Si Supabase no acepta un cambio (sin conexión, sin permiso…), se avisa
+   * y se vuelve a cargar lo que de verdad está guardado.
+   */
+  async function saveFailed(err) {
+    if (err.status === 401 || err.code === "session") {
+      await A.logout();
+      return showLogin("Tu sesión ha caducado. Vuelve a entrar con tu correo.");
     }
+    toast(`No se ha podido guardar el último cambio: ${err.message}. Se ha vuelto a cargar lo guardado.`, "error");
+    try {
+      await loadData();
+      populateFilters();
+      route();
+    } catch (e) {
+      /* sin conexión: se queda lo que hay en pantalla */
+    }
+  }
+
+  /**
+   * Guarda el catálogo en Supabase. El cambio se ve al momento en pantalla
+   * y se guarda por detrás; si falla, saveFailed() avisa y recarga.
+   * @returns {boolean} true (se mantiene por compatibilidad con las llamadas).
+   */
+  function persistCatalog() {
+    S.saveCatalog(catalog).catch(saveFailed);
     return true;
   }
 
   function persistCategories() {
-    if (!S.saveCategories(categories)) {
-      toast("No se han podido guardar las categorías.", "error");
-      return false;
-    }
+    S.saveCategories(categories).catch(saveFailed);
     return true;
   }
 
@@ -215,13 +234,67 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".js-toggle-text").forEach((b) => b.setAttribute("aria-pressed", String(Boolean(prefs.largeText))));
   }
 
-  function showLogin() {
+  /**
+   * Muestra la pantalla de acceso en uno de sus pasos:
+   *   «email» → escribir el correo · «sent» → revisa tu correo (o código)
+   *   «link»  → has llegado desde el enlace: pulsa «Entrar»
+   */
+  function showLogin(message, step = "email") {
+    $("app-loading").hidden = true;
     $("toast").hidden = true;
     $("app-shell").hidden = true;
     $("view-login").hidden = false;
     document.title = "Entrar | Recursos SAFA";
-    document.querySelector(".demo-accounts").hidden = !A.demoAccountsActive();
-    $("login-user").focus();
+    $("login-step-email").hidden = step !== "email";
+    $("login-step-sent").hidden = step !== "sent";
+    $("login-step-link").hidden = step !== "link";
+    const err = $("login-error");
+    err.textContent = message || "";
+    err.hidden = !message || step !== "email";
+    if (step === "email") $("login-email").focus();
+  }
+
+  /** Cuenta atrás del botón «Reenviar enlace». */
+  let resendTimer = null;
+  function startResendCountdown(seconds) {
+    const btn = $("btn-resend");
+    let left = seconds;
+    clearInterval(resendTimer);
+    const paint = () => {
+      btn.disabled = left > 0;
+      btn.querySelector(".btn-label").textContent = left > 0 ? `Reenviar enlace (${left} s)` : "Reenviar enlace";
+    };
+    paint();
+    resendTimer = setInterval(() => {
+      left--;
+      paint();
+      if (left <= 0) clearInterval(resendTimer);
+    }, 1000);
+  }
+
+  /** Página a la que volver después de entrar (la que se quería abrir). */
+  function wantedRoute() {
+    const view = (location.hash || "").slice(1);
+    return ["catalogo", "admin", "ayuda"].includes(view) ? view : "catalogo";
+  }
+
+  /** Ya hay sesión: carga los datos y abre la página pedida. */
+  async function enterApp(next) {
+    $("app-loading").hidden = false;
+    $("view-login").hidden = true;
+    try {
+      await loadData();
+    } catch (err) {
+      if (err.status === 401 || err.code === "session") await A.logout();
+      return showLogin(`No se han podido cargar los recursos: ${err.message}`);
+    }
+    $("app-loading").hidden = true;
+    populateFilters();
+    // Se quita de la dirección el enlace del correo (no debe quedar en el historial)
+    history.replaceState(null, "", `${location.pathname}#${next || wantedRoute()}`);
+    route();
+    $("main-content").focus();
+    announce(`Hola, ${A.currentUser().displayName}. Estás dentro de Recursos SAFA.`);
   }
 
   /** Muestra la vista que indica la dirección (#catalogo, #admin, #ayuda). */
@@ -256,64 +329,98 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function setupLogin() {
+    let sentTo = "";
+
+    async function sendLink() {
+      const btn = $("btn-send-link");
+      btn.disabled = true;
+      const result = await A.requestLink($("login-email").value, wantedRoute());
+      btn.disabled = false;
+      if (!result.ok) {
+        if (result.wait && sentTo) {
+          showLogin(null, "sent");
+          return startResendCountdown(result.wait);
+        }
+        return showLogin(result.message);
+      }
+      sentTo = result.email;
+      $("login-sent-text").textContent = `${result.message} Lo hemos mandado a ${result.email}.`;
+      $("login-code").value = "";
+      $("code-error").hidden = true;
+      showLogin(null, "sent");
+      $("login-step-sent").focus();
+      announce(`${result.message} Revisa tu correo.`);
+      startResendCountdown(Math.round(A.RESEND_WAIT_MS / 1000));
+    }
+
     $("login-form").addEventListener("submit", (e) => {
       e.preventDefault();
-      const result = A.login($("login-user").value, $("login-pass").value);
-      const err = $("login-error");
+      sendLink();
+    });
+
+    $("btn-resend").addEventListener("click", () => {
+      $("login-email").value = sentTo;
+      sendLink();
+    });
+
+    $("btn-other-email").addEventListener("click", () => {
+      sentTo = "";
+      $("login-email").value = "";
+      showLogin();
+    });
+
+    $("code-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = $("code-error");
+      const result = await A.verifyCode(sentTo, $("login-code").value);
       if (!result.ok) {
         err.textContent = result.message;
         err.hidden = false;
-        $("login-pass").value = "";
-        $("login-pass").focus();
+        $("login-code").focus();
         return;
       }
       err.hidden = true;
-      $("toast").hidden = true;
-      $("login-form").reset();
-      if (!location.hash) history.replaceState(null, "", "#catalogo");
-      route();
-      $("main-content").focus();
-      announce(`Hola, ${result.user.displayName}. Estás en el catálogo de recursos.`);
+      enterApp();
     });
 
-    $("btn-toggle-pass").addEventListener("click", (e) => {
+    // Llegada desde el enlace del correo: solo se entra al pulsar el botón
+    $("btn-use-link").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
-      const show = $("login-pass").type === "password";
-      $("login-pass").type = show ? "text" : "password";
-      btn.setAttribute("aria-pressed", String(show));
-      btn.querySelector(".btn-label").textContent = show ? "Ocultar" : "Ver";
+      const incoming = A.readIncomingLink();
+      btn.disabled = true;
+      const result = await A.completeLink(incoming && incoming.tokenHash);
+      btn.disabled = false;
+      if (!result.ok) {
+        $("link-error").textContent = result.message;
+        $("link-error").hidden = false;
+        btn.hidden = true;
+        $("btn-link-back").hidden = false;
+        $("btn-link-back").focus();
+        return;
+      }
+      enterApp(incoming.next);
     });
 
-    $("btn-logout").addEventListener("click", () => {
-      A.logout();
+    $("btn-link-back").addEventListener("click", () => {
+      history.replaceState(null, "", location.pathname);
+      showLogin();
+    });
+
+    $("btn-logout").addEventListener("click", async () => {
+      await A.logout();
+      catalog = [];
+      categories = [];
       history.replaceState(null, "", location.pathname);
       showLogin();
       announce("Has salido de la plataforma.");
     });
 
-    $("btn-my-password").addEventListener("click", () => {
-      const user = A.currentUser();
-      openDialog({
-        title: "Cambiar mi contraseña",
-        bodyHtml: `
-          <div class="form-field">
-            <label for="dlg-pass1" class="field-label">Contraseña nueva</label>
-            <input type="password" id="dlg-pass1" class="form-control" autocomplete="new-password" aria-describedby="dlg-pass-hint">
-            <p id="dlg-pass-hint" class="field-hint">8 caracteres o más, con algún número.</p>
-          </div>
-          <div class="form-field">
-            <label for="dlg-pass2" class="field-label">Repite la contraseña</label>
-            <input type="password" id="dlg-pass2" class="form-control" autocomplete="new-password">
-          </div>`,
-        confirmText: "Guardar contraseña",
-        onConfirm: () => {
-          if ($("dlg-pass1").value !== $("dlg-pass2").value) return "Las dos contraseñas no son iguales.";
-          const r = A.changePassword(user.userId, $("dlg-pass1").value);
-          if (!r.ok) return r.message;
-          toast(r.message);
-          return null;
-        }
-      });
+    // Aviso si se cierra la página con cambios aún sin guardar
+    window.addEventListener("beforeunload", (e) => {
+      if (S.hasPendingSaves()) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
     });
 
     document.querySelectorAll(".js-toggle-contrast").forEach((b) =>
@@ -1314,32 +1421,40 @@ document.addEventListener("DOMContentLoaded", () => {
   /* ==========================================================================
    * H. ADMINISTRACIÓN · CUENTAS
    * ======================================================================== */
-  function renderUsers() {
+  async function renderUsers() {
     if (!A.isAdmin()) return;
     const me = A.currentUser();
-    $("users-body").innerHTML = A.listUsers()
+    let users;
+    try {
+      users = await A.listUsers();
+    } catch (err) {
+      $("users-body").innerHTML = `<tr><td colspan="4">${esc(`No se han podido cargar las cuentas: ${err.message}`)}</td></tr>`;
+      return;
+    }
+    $("users-body").innerHTML = users
       .map(
         (u) => `<tr>
           <th scope="row">${esc(u.displayName)}${u.id === me.userId ? " <em>(tú)</em>" : ""}</th>
-          <td><code>${esc(u.username)}</code></td>
-          <td>${u.role === "admin" ? "Administración" : "Docente"}</td>
+          <td>${esc(u.email)}</td>
+          <td>${u.role === "admin" ? "Administración" : "Docente"}${u.active ? "" : " (desactivada)"}</td>
           <td class="row-actions">
-            <button type="button" class="btn btn-outline btn-sm" data-user-action="password" data-id="${esc(u.id)}"><span aria-hidden="true">🔑</span> Cambiar contraseña<span class="visually-hidden"> de ${esc(u.username)}</span></button>
-            ${u.id !== me.userId ? `<button type="button" class="btn btn-outline btn-outline-danger btn-sm" data-user-action="delete" data-id="${esc(u.id)}"><span aria-hidden="true">🗑️</span> Borrar<span class="visually-hidden"> ${esc(u.username)}</span></button>` : ""}
+            <button type="button" class="btn btn-outline btn-sm" data-user-action="invite" data-id="${esc(u.id)}"><span aria-hidden="true">📩</span> Enviar enlace<span class="visually-hidden"> a ${esc(u.displayName)}</span></button>
+            ${u.id !== me.userId ? `<button type="button" class="btn btn-outline btn-outline-danger btn-sm" data-user-action="delete" data-id="${esc(u.id)}" data-name="${esc(u.displayName)}"><span aria-hidden="true">🗑️</span> Borrar<span class="visually-hidden"> ${esc(u.displayName)}</span></button>` : ""}
           </td></tr>`
       )
       .join("");
   }
 
   function setupUsers() {
-    $("user-form").addEventListener("submit", (e) => {
+    $("user-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const msg = $("user-form-msg");
+      const btn = $("user-form").querySelector("button[type=submit]");
+      btn.disabled = true;
       try {
-        const r = A.createUser({
+        const r = await A.createUser({
           displayName: $("usr-name").value,
-          username: $("usr-username").value,
-          password: $("usr-pass").value,
+          email: $("usr-email").value,
           role: $("usr-role").value
         });
         msg.className = `alert ${r.ok ? "alert-success" : "alert-danger"}`;
@@ -1351,33 +1466,23 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       } catch (err) {
         toast(err.message, "error");
+      } finally {
+        btn.disabled = false;
       }
     });
 
-    $("users-body").addEventListener("click", (e) => {
+    $("users-body").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-user-action]");
       if (!btn) return;
-      const id = btn.dataset.id;
-      const user = A.listUsers().find((u) => u.id === id);
-      if (btn.dataset.userAction === "password") {
-        openDialog({
-          title: `Nueva contraseña para «${user.username}»`,
-          bodyHtml: `<div class="form-field">
-              <label for="dlg-pass1" class="field-label">Contraseña nueva</label>
-              <input type="password" id="dlg-pass1" class="form-control" autocomplete="new-password" aria-describedby="dlg-pass-hint">
-              <p id="dlg-pass-hint" class="field-hint">8 caracteres o más, con algún número. Díselo a la persona en privado.</p>
-            </div>`,
-          confirmText: "Guardar",
-          onConfirm: () => {
-            const r = A.changePassword(id, $("dlg-pass1").value);
-            if (!r.ok) return r.message;
-            toast(r.message);
-            return null;
-          }
-        });
+      const email = btn.dataset.id;
+      if (btn.dataset.userAction === "invite") {
+        btn.disabled = true;
+        const r = await A.sendInvite(email);
+        btn.disabled = false;
+        toast(r.message, r.ok ? "ok" : "error");
       } else {
-        confirmAction("¿Borrar esta cuenta?", `La persona «${user.displayName}» ya no podrá entrar.`, "Sí, borrar", () => {
-          const r = A.deleteUser(id);
+        confirmAction("¿Borrar esta cuenta?", `La persona «${btn.dataset.name}» ya no podrá entrar.`, "Sí, borrar", async () => {
+          const r = await A.deleteUser(email);
           toast(r.message, r.ok ? "ok" : "error");
           renderUsers();
         });
@@ -1503,12 +1608,16 @@ document.addEventListener("DOMContentLoaded", () => {
           "¿Volver al catálogo original?",
           "Se borrarán los recursos y secciones que hayas añadido o cambiado. Descarga antes una copia si la necesitas.",
           "Sí, restaurar",
-          () => {
-            S.resetToSeed();
-            catalog = S.loadCatalog();
-            categories = S.loadCategories();
-            populateFilters();
-            toast("Catálogo original restaurado.");
+          async () => {
+            try {
+              const seed = await S.resetToSeed();
+              catalog = seed.catalog;
+              categories = seed.categories;
+              populateFilters();
+              toast("Catálogo original restaurado.");
+            } catch (err) {
+              saveFailed(err);
+            }
           }
         );
       } catch (err) {
@@ -1520,7 +1629,6 @@ document.addEventListener("DOMContentLoaded", () => {
   /* ==========================================================================
    * ARRANQUE
    * ======================================================================== */
-  loadData();
   applyPrefs();
   setupLogin();
   setupCatalog();
@@ -1531,7 +1639,29 @@ document.addEventListener("DOMContentLoaded", () => {
   setupCategoriesAdmin();
   setupUsers();
   setupBackup();
-  route();
+  start();
+
+  /**
+   * Al abrir la página: si se llega desde el enlace del correo, se pide
+   * pulsar «Entrar»; si ya había sesión en este dispositivo, se entra; si
+   * no, se muestra la pantalla para pedir el enlace.
+   */
+  async function start() {
+    const incoming = A.readIncomingLink();
+    if (incoming) {
+      const broken = Boolean(incoming.error || !incoming.tokenHash);
+      $("link-error").textContent = broken ? "Este enlace ya se ha usado, ha caducado o no está completo. Pide uno nuevo." : "";
+      $("link-error").hidden = !broken;
+      $("btn-use-link").hidden = broken;
+      $("btn-link-back").hidden = !broken;
+      showLogin(null, "link");
+      (broken ? $("btn-link-back") : $("btn-use-link")).focus();
+      return;
+    }
+    const r = await A.init();
+    if (A.currentUser()) return enterApp();
+    showLogin(r.message);
+  }
 
   // Acceso para las pruebas automáticas (no se usa en la interfaz)
   window.__eduApp = { getCatalog: () => catalog, getCategories: () => categories };

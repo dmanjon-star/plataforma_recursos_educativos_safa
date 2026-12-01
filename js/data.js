@@ -11,7 +11,6 @@
  *      (qué se acepta y qué se descarta, y por qué).
  *   4. INITIAL_RESOURCES: los 12 recursos semilla del documento de
  *      especificaciones + los recursos del Excel (data-catalogo.js).
- *   5. INITIAL_USERS: cuentas de demostración.
  *
  *  Todo el texto está en español sencillo porque se muestra a docentes.
  *  Las palabras clave se escriben SIN tildes y en minúscula: el clasificador
@@ -561,15 +560,3 @@ window.SPEC_RESOURCES = [
  * La fusión se hace en storage.js (EduStorage.buildInitialCatalog).
  */
 window.INITIAL_RESOURCES = window.SPEC_RESOURCES.concat(window.EXCEL_RESOURCES || []);
-
-/* ---------------------------------------------------------------------------
- * 5. Usuarios de demostración
- * ---------------------------------------------------------------------------
- *  Las contraseñas se guardan cifradas (SHA-256 con «sal»). Las de
- *  demostración se crean al primer arranque en storage.js.
- *  ¡Cámbialas en cuanto entres por primera vez!
- * ------------------------------------------------------------------------- */
-window.DEMO_USERS = [
-  { username: "admin", displayName: "Administración SAFA", role: "admin", password: "Admin2026!" },
-  { username: "docente", displayName: "Docente de prueba", role: "docente", password: "Docente2026!" }
-];
