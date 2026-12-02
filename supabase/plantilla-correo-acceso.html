@@ -1,0 +1,25 @@
+<!--
+  Plantilla del correo de acceso de Recursos SAFA.
+  Pégala en Supabase › Authentication › Emails › Templates, en DOS plantillas:
+    · «Magic link»      → asunto: Tu enlace para entrar en Recursos SAFA
+    · «Confirm signup»  → asunto: Tu enlace para entrar en Recursos SAFA
+  (la segunda es la que recibe una persona la primera vez que entra).
+
+  El enlace lleva a la plataforma, que pide pulsar «Entrar» antes de usarlo:
+  así los filtros de correo que abren los enlaces no lo gastan.
+-->
+<div style="font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #1f2937; max-width: 520px;">
+  <h2 style="color: #1d4ed8; font-size: 22px;">Entrar en Recursos SAFA</h2>
+  <p>Hola:</p>
+  <p>Pulsa el botón para entrar en la biblioteca de recursos. No necesitas contraseña.</p>
+  <p style="margin: 24px 0;">
+    <a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}"
+       style="background: #1d4ed8; color: #ffffff; padding: 14px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
+      Entrar en Recursos SAFA
+    </a>
+  </p>
+  <p>También puedes escribir este código en la pantalla de acceso:</p>
+  <p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{{ .Token }}</p>
+  <p style="color: #4b5563;">El enlace y el código sirven <strong>una sola vez</strong> y caducan a los <strong>15 minutos</strong>.</p>
+  <p style="color: #4b5563;">Si no has pedido entrar, ignora este correo: nadie puede entrar sin él.</p>
+</div>

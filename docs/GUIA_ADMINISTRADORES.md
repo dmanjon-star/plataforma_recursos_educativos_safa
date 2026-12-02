@@ -2,7 +2,7 @@
 
 La cuenta de administración puede hacer todo lo de un docente y, además, **añadir, cambiar y borrar** recursos, secciones y cuentas. Todo está en ⚙️ **Administrar**.
 
-> **Primera vez:** entra con `admin` / `Admin2026!` y cambia la contraseña en 🔑 **Mi contraseña**. Cambia también la de `docente` (o bórrala) en 👥 **Cuentas**. Mientras no se cambien, la pantalla de inicio las muestra.
+> **Primera vez:** la plataforma tiene que estar conectada a Supabase. Sigue [Configurar Supabase y Brevo](CONFIGURAR_SUPABASE.md). Después entra con tu correo, como cualquier docente: no hay contraseñas.
 
 ## 1. Añadir un recurso
 
@@ -77,14 +77,17 @@ En ⚙️ **Administrar › 🗂️ Categorías**:
 
 En ⚙️ **Administrar › 👥 Cuentas**:
 
-- Crea cuentas de **Docente** (solo ver y descargar) o de **Administración** (puede cambiar todo).
-- Usuario sin espacios ni tildes (por ejemplo, `maria.lopez`). Contraseña de 8 caracteres o más, con algún número.
-- 🔑 **Cambiar contraseña** de cualquier cuenta. Comunícala a la persona en privado.
-- 🗑️ **Borrar**: no puedes borrar tu propia cuenta ni la última de administración.
+![Cuentas](capturas/09-cuentas.png)
+
+- Crea cuentas de **Docente** (solo ver y descargar) o de **Administración** (puede cambiar todo) con su **nombre** y su **correo**.
+- Al pulsar 💾 **Crear cuenta y enviar enlace**, la persona recibe un correo para entrar. No hay contraseñas que comunicar.
+- 📩 **Enviar enlace**: vuelve a mandar el correo de acceso a esa persona (por ejemplo, si se le caducó).
+- 🗑️ **Borrar**: esa persona ya no podrá entrar. No puedes borrar tu propia cuenta ni la última de administración.
+- Solo pueden entrar los correos dados de alta aquí. Si otra persona escribe su correo en la pantalla de acceso, no recibe nada.
 
 ## 6. Copias de seguridad
 
-Los datos se guardan **en este navegador**. Si se borran los datos del navegador, se pierden los cambios.
+Los datos se guardan en **Supabase** y los ve todo el profesorado. Aun así, descarga una copia de vez en cuando.
 
 En ⚙️ **Administrar › 💾 Copias**:
 
@@ -93,7 +96,7 @@ En ⚙️ **Administrar › 💾 Copias**:
   - Una **copia de esta plataforma** (JSON con categorías) restaura todo.
   - Un **JSON o CSV con recursos** los revisa y clasifica uno a uno. Al terminar verás un informe: publicados, rechazados (con motivo), repetidos y los que necesitan sección nueva (añádelos a mano).
   - Columnas del CSV: `nombre, url, descripción, etapas, áreas, DOK, metodología, accesibilidad, coste`.
-- ♻️ **Restaurar catálogo original**: vuelve al catálogo inicial. Las cuentas no se borran.
+- ♻️ **Restaurar catálogo original**: vuelve al catálogo inicial para todo el profesorado. Las cuentas no se borran.
 
 ## 7. Actualizar el catálogo desde el Excel
 

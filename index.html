@@ -18,45 +18,70 @@
   <!-- ===================================================================
        VISTA 1 · INICIO DE SESIÓN
        =================================================================== -->
+  <p id="app-loading" class="app-loading" role="status">Cargando Recursos SAFA…</p>
+
   <main id="view-login" class="login-view" hidden>
     <div class="login-card">
       <div class="login-logo" aria-hidden="true">📚</div>
       <h1 class="login-title">Recursos SAFA</h1>
       <p class="login-subtitle">Biblioteca de recursos para docentes de Infantil y Primaria</p>
 
-      <p class="help-box">
-        <span aria-hidden="true">💡</span>
-        Escribe tu <strong>usuario</strong> y tu <strong>contraseña</strong>. Después pulsa <strong>Entrar</strong>.
-      </p>
-
-      <form id="login-form" novalidate>
-        <div class="form-field">
-          <label for="login-user" class="field-label"><span aria-hidden="true">👤</span> Usuario</label>
-          <input type="text" id="login-user" class="form-control form-control-lg" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </div>
-        <div class="form-field">
-          <label for="login-pass" class="field-label"><span aria-hidden="true">🔑</span> Contraseña</label>
-          <div class="input-with-button">
-            <input type="password" id="login-pass" class="form-control form-control-lg" autocomplete="current-password" required>
-            <button type="button" id="btn-toggle-pass" class="btn btn-outline" aria-pressed="false" aria-controls="login-pass">
-              <span aria-hidden="true">👁️</span> <span class="btn-label">Ver</span>
-            </button>
+      <!-- Paso 1: escribir el correo -->
+      <div id="login-step-email">
+        <p class="help-box">
+          <span aria-hidden="true">💡</span>
+          Escribe tu <strong>correo</strong> y pulsa <strong>Enviarme el enlace</strong>. Te llegará un correo para entrar <strong>sin contraseña</strong>.
+        </p>
+        <form id="login-form" novalidate>
+          <div class="form-field">
+            <label for="login-email" class="field-label"><span aria-hidden="true">✉️</span> Tu correo</label>
+            <input type="email" id="login-email" class="form-control form-control-lg" placeholder="nombre@fundacionsafa.es" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
           </div>
+          <div id="login-error" class="alert alert-danger" role="alert" hidden></div>
+          <button type="submit" id="btn-send-link" class="btn btn-primary btn-xl btn-block">
+            <span aria-hidden="true">📩</span> Enviarme el enlace
+          </button>
+        </form>
+      </div>
+
+      <!-- Paso 2: revisa tu correo (o escribe el código) -->
+      <section id="login-step-sent" tabindex="-1" aria-labelledby="login-sent-title" hidden>
+        <h2 id="login-sent-title" class="login-step-title"><span aria-hidden="true">📬</span> Revisa tu correo</h2>
+        <p id="login-sent-text" class="alert alert-success" role="status"></p>
+        <p>Abre el correo y pulsa <strong>Entrar en Recursos SAFA</strong>. El enlace sirve <strong>una sola vez</strong> y dura <strong>15 minutos</strong>.</p>
+        <form id="code-form" novalidate>
+          <div class="form-field">
+            <label for="login-code" class="field-label"><span aria-hidden="true">🔢</span> O escribe el código del correo</label>
+            <input type="text" id="login-code" class="form-control form-control-lg code-input" placeholder="123456" inputmode="numeric" autocomplete="one-time-code" maxlength="10" spellcheck="false">
+          </div>
+          <div id="code-error" class="alert alert-danger" role="alert" hidden></div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block">
+            <span aria-hidden="true">➡️</span> Entrar con el código
+          </button>
+        </form>
+        <div class="login-actions">
+          <button type="button" id="btn-resend" class="btn btn-outline"><span aria-hidden="true">🔄</span> <span class="btn-label">Reenviar enlace</span></button>
+          <button type="button" id="btn-other-email" class="btn btn-outline"><span aria-hidden="true">✏️</span> Cambiar correo</button>
         </div>
-        <div id="login-error" class="alert alert-danger" role="alert" hidden></div>
-        <button type="submit" class="btn btn-primary btn-xl btn-block">
+      </section>
+
+      <!-- Paso 3: llegada desde el enlace del correo -->
+      <section id="login-step-link" aria-labelledby="login-link-title" hidden>
+        <h2 id="login-link-title" class="login-step-title"><span aria-hidden="true">👋</span> Ya casi estás</h2>
+        <p>Pulsa el botón para entrar en la plataforma.</p>
+        <div id="link-error" class="alert alert-danger" role="alert" hidden></div>
+        <button type="button" id="btn-use-link" class="btn btn-primary btn-xl btn-block">
           <span aria-hidden="true">➡️</span> Entrar
         </button>
-      </form>
+        <button type="button" id="btn-link-back" class="btn btn-outline btn-block" hidden>
+          <span aria-hidden="true">📩</span> Pedir un enlace nuevo
+        </button>
+      </section>
 
       <details class="login-help">
-        <summary>¿No tienes cuenta o no recuerdas la contraseña?</summary>
-        <p>Pide ayuda al equipo de administración del colegio. Ellos crean las cuentas y cambian las contraseñas.</p>
-        <p class="demo-accounts">
-          <strong>Cuentas de prueba:</strong><br>
-          Docente: <code>docente</code> / <code>Docente2026!</code><br>
-          Administración: <code>admin</code> / <code>Admin2026!</code>
-        </p>
+        <summary>¿No te llega el correo?</summary>
+        <p>Espera un par de minutos y mira en la carpeta de <strong>correo no deseado</strong>.</p>
+        <p>Si sigue sin llegar, puede que tu correo no esté dado de alta. Pide ayuda al equipo de administración del colegio: ellos crean las cuentas.</p>
       </details>
 
       <div class="login-tools">
@@ -98,9 +123,6 @@
             <span aria-hidden="true">🔠</span> Letra grande
           </button>
           <span id="user-badge" class="user-badge"></span>
-          <button type="button" id="btn-my-password" class="btn btn-outline btn-sm">
-            <span aria-hidden="true">🔑</span> Mi contraseña
-          </button>
           <button type="button" id="btn-logout" class="btn btn-secondary btn-sm">
             <span aria-hidden="true">🚪</span> Salir
           </button>
@@ -341,17 +363,12 @@
                 <input type="text" id="usr-name" class="form-control" maxlength="80">
               </div>
               <div class="form-field">
-                <label for="usr-username" class="field-label required">Usuario</label>
-                <input type="text" id="usr-username" class="form-control" autocapitalize="none" spellcheck="false" maxlength="30" aria-describedby="usr-username-hint">
-                <p id="usr-username-hint" class="field-hint">Sin espacios ni tildes. Ejemplo: maria.lopez</p>
+                <label for="usr-email" class="field-label required">Correo</label>
+                <input type="email" id="usr-email" class="form-control" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" aria-describedby="usr-email-hint">
+                <p id="usr-email-hint" class="field-hint">Le llegará un enlace para entrar. Ejemplo: maria.lopez@fundacionsafa.es</p>
               </div>
             </div>
             <div class="form-row">
-              <div class="form-field">
-                <label for="usr-pass" class="field-label required">Contraseña</label>
-                <input type="password" id="usr-pass" class="form-control" autocomplete="new-password" aria-describedby="usr-pass-hint">
-                <p id="usr-pass-hint" class="field-hint">8 caracteres o más, con algún número.</p>
-              </div>
               <div class="form-field">
                 <label for="usr-role" class="field-label">Tipo de cuenta</label>
                 <select id="usr-role" class="form-control">
@@ -361,12 +378,12 @@
               </div>
             </div>
             <div id="user-form-msg" class="alert" role="status" hidden></div>
-            <button type="submit" class="btn btn-primary"><span aria-hidden="true">💾</span> Crear cuenta</button>
+            <button type="submit" class="btn btn-primary"><span aria-hidden="true">💾</span> Crear cuenta y enviar enlace</button>
           </form>
           <div class="table-wrap">
             <table class="data-table">
               <caption class="visually-hidden">Cuentas existentes</caption>
-              <thead><tr><th scope="col">Nombre</th><th scope="col">Usuario</th><th scope="col">Tipo</th><th scope="col">Acciones</th></tr></thead>
+              <thead><tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Tipo</th><th scope="col">Acciones</th></tr></thead>
               <tbody id="users-body"></tbody>
             </table>
           </div>
@@ -375,7 +392,7 @@
         <!-- Pestaña: copias de seguridad -->
         <div role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" class="tab-panel" hidden>
           <h2 class="section-title">Copias de seguridad</h2>
-          <p class="view-help">Los datos se guardan en este navegador. Descarga una copia de vez en cuando.</p>
+          <p class="view-help">Los datos se guardan en la base de datos de la plataforma y los ve todo el profesorado. Descarga una copia de vez en cuando.</p>
           <div class="backup-grid">
             <div class="card">
               <h3 class="card-heading"><span aria-hidden="true">⬇️</span> Descargar copia</h3>
@@ -438,7 +455,7 @@
             <li><span class="step-icon" aria-hidden="true">⛔</span> <strong>Recurso rechazado.</strong> Si no sirve para clase (compras, viajes, enlaces peligrosos o personales…), no se publica. El aviso explica el motivo y qué puedes hacer.</li>
             <li><span class="step-icon" aria-hidden="true">✏️</span> <strong>Cambiar o borrar.</strong> En el catálogo o en <strong>Recursos</strong>, usa <strong>Editar</strong> o <strong>Borrar</strong>.</li>
             <li><span class="step-icon" aria-hidden="true">🗂️</span> <strong>Categorías.</strong> En <strong>Categorías</strong> puedes crear, renombrar o borrar secciones y cambiar sus palabras clave.</li>
-            <li><span class="step-icon" aria-hidden="true">👥</span> <strong>Cuentas.</strong> En <strong>Cuentas</strong> das de alta a docentes y cambias contraseñas.</li>
+            <li><span class="step-icon" aria-hidden="true">👥</span> <strong>Cuentas.</strong> En <strong>Cuentas</strong> das de alta a docentes con su correo y les envías el enlace para entrar.</li>
             <li><span class="step-icon" aria-hidden="true">💾</span> <strong>Copias.</strong> Descarga una copia cada semana. Los datos viven en este navegador.</li>
           </ol>
         </article>
@@ -450,7 +467,7 @@
     </footer>
   </div>
 
-  <!-- Ventana de diálogo reutilizable (confirmar, editar sección, contraseña…).
+  <!-- Ventana de diálogo reutilizable (confirmar, editar sección…).
        <dialog> con showModal() mantiene el foco dentro y se cierra con Escape. -->
   <dialog id="app-dialog" class="app-dialog" aria-labelledby="dialog-title">
     <form method="dialog" id="dialog-form" class="dialog-form" novalidate>
@@ -474,6 +491,8 @@
   <script src="js/data-catalogo.js"></script>
   <script src="js/data.js"></script>
   <script src="js/utils.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/cloud.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/classifier.js"></script>

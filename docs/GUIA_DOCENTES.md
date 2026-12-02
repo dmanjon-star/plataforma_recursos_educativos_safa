@@ -6,11 +6,24 @@ Esta web es una **biblioteca de recursos** para tus clases. Aquí tienes los pas
 
 ![Pantalla para entrar](capturas/01-login.png)
 
-1. Escribe tu **usuario**.
-2. Escribe tu **contraseña**. Pulsa 👁️ **Ver** si quieres comprobarla.
-3. Pulsa ➡️ **Entrar**.
+No hace falta contraseña.
 
-¿No tienes cuenta? Pídela al equipo de administración del colegio.
+1. Escribe tu **correo** y pulsa 📩 **Enviarme el enlace**.
+
+   ![Revisa tu correo](capturas/01b-revisa-tu-correo.png)
+
+2. Abre el correo de **Recursos SAFA** y pulsa **Entrar en Recursos SAFA**.
+3. Se abre la plataforma. Pulsa ➡️ **Entrar**.
+
+   ![Pulsa Entrar](capturas/01c-pulsa-entrar.png)
+
+También puedes escribir el **código de 6 números** del correo en la pantalla de acceso y pulsar ➡️ **Entrar con el código**. Es útil si abres el correo en el móvil y quieres entrar en el ordenador.
+
+- El enlace y el código sirven **una sola vez** y duran **15 minutos**. Si caducan, pide otro.
+- ¿No llega el correo? Espera un par de minutos y mira en **correo no deseado**.
+- ¿No tienes cuenta? Pídela al equipo de administración del colegio.
+
+La sesión se queda abierta en ese dispositivo hasta que pulses 🚪 **Salir**.
 
 ## 2. Buscar un recurso
 
@@ -61,7 +74,6 @@ Pulsa 🧹 **Quitar filtros**.
 - 🔠 **Letra grande**: la letra se ve más grande.
 - 🌓 **Contraste**: blanco y negro, para ver mejor.
 - ⌨️ **Teclado**: <kbd>Tab</kbd> para avanzar, <kbd>Intro</kbd> para pulsar, <kbd>Esc</kbd> para cerrar ventanas.
-- 🔑 **Mi contraseña**: cambia tu contraseña cuando quieras.
 - 🚪 **Salir**: cierra tu sesión al terminar, sobre todo en ordenadores compartidos.
 
 ## 8. Palabras que verás

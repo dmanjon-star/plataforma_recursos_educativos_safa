@@ -324,7 +324,14 @@ body.high-contrast .login-view { background: #fff; }
 .login-help { margin-top: 1.25rem; }
 .login-help summary { cursor: pointer; font-weight: 700; color: var(--primary); min-height: var(--tap); display: flex; align-items: center; }
 .login-help p { margin-top: 0.5rem; }
-.demo-accounts { background: var(--warning-bg); border: 1px dashed var(--warning); padding: 0.75rem; border-radius: var(--radius-sm); color: var(--warning-text); }
+.login-step-title { font-size: 1.35rem; font-weight: 800; color: var(--primary); margin-bottom: 0.75rem; }
+.login-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.login-actions .btn { flex: 1 1 12rem; }
+#code-form { margin-top: 1.25rem; }
+.code-input { font-size: 1.6rem; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; }
+#login-step-link p, #login-step-link .alert { margin-bottom: 1rem; }
+#login-step-link .btn-block + .btn-block { margin-top: 0.75rem; }
+.app-loading { text-align: center; padding: 3rem 1rem; font-size: 1.15rem; color: var(--text-muted); }
 .login-tools { justify-content: center; margin-top: 1.25rem; }
 
 /* ---------- 7. Cabecera y navegación ---------- */

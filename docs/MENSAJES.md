@@ -2,13 +2,22 @@
 
 Todos los textos están escritos en **lenguaje sencillo**: frases cortas, palabras comunes, un icono junto a cada idea y siempre una acción posible («¿Qué puedo hacer?»). Esta lista sirve para revisarlos sin leer el código.
 
-## Inicio de sesión (`js/auth.js`)
+## Acceso con enlace en el correo (`js/auth.js`)
 
 | Situación | Mensaje |
 |---|---|
-| Campos vacíos | Escribe tu usuario y tu contraseña. |
-| Usuario o contraseña incorrectos | El usuario o la contraseña no son correctos. Revísalos y prueba otra vez. |
-| 5 fallos seguidos | Has fallado muchas veces. Espera N segundos y vuelve a probar. |
+| Correo mal escrito | Escribe tu correo completo. Por ejemplo: nombre@fundacionsafa.es |
+| Enlace pedido (exista o no la cuenta) | Si tu correo está dado de alta, te hemos enviado un enlace para entrar. |
+| Otro enlace antes de 60 s | Espera N segundos para pedir otro enlace. |
+| Demasiados enlaces (Supabase) | Has pedido varios enlaces seguidos. Espera un minuto y vuelve a probar. |
+| No se pudo enviar el correo | No hemos podido enviar el correo ahora. Prueba en unos minutos o avisa a administración. |
+| Enlace usado, caducado o incompleto | Este enlace ya se ha usado o ha caducado (dura 15 minutos). Pide uno nuevo. |
+| Código incorrecto | El código no es correcto o ha caducado. Revísalo o pide un enlace nuevo. |
+| Código con otro formato | Escribe el código de 6 números que viene en el correo. |
+| Cuenta borrada o desactivada | Tu cuenta no está activa en la plataforma. Pide ayuda al equipo de administración del colegio. |
+| Sin conexión | No hay conexión con la plataforma. Revisa Internet y vuelve a probar. |
+| Sesión caducada | Tu sesión ha caducado. Vuelve a entrar con tu correo. |
+| Supabase sin configurar | La plataforma todavía no está conectada a su base de datos. Avisa al equipo de administración. |
 | Docente entra en «Administrar» | Esa parte es solo para administración. |
 | Acción sin permiso | No tienes permiso para hacer esto. Solo el equipo de administración puede. |
 
@@ -60,7 +69,10 @@ Siempre se añade: **El recurso no se ha publicado.**
 | Borrar sección con recursos | No se puede borrar «…»: tiene N recursos. Primero muévelos (Editar recurso) o bórralos. |
 | Nombre repetido | Ya hay una sección con ese nombre. |
 | Sin criterios | Escribe al menos una palabra clave. |
-| Usuario no válido | El usuario debe tener de 3 a 30 letras o números, sin espacios ni tildes. |
-| Contraseña débil | La contraseña debe tener 8 caracteres o más. / …al menos un número. |
+| Falta el nombre | Escribe el nombre de la persona. |
+| Correo no válido | Escribe un correo válido. Por ejemplo: maria.lopez@fundacionsafa.es |
+| Correo repetido | Ya existe una cuenta con ese correo. |
+| Cuenta creada | Cuenta creada. Hemos enviado a … un enlace para entrar. |
+| No se guardó un cambio | No se ha podido guardar el último cambio: … Se ha vuelto a cargar lo guardado. |
 | Borrar propia cuenta | No puedes borrar tu propia cuenta. |
 | Último admin | Debe quedar al menos una cuenta de administración. |

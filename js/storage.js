@@ -1,28 +1,25 @@
 /**
  * ============================================================================
- *  storage.js — Guardado de datos en el navegador e importación/exportación
+ *  storage.js — Datos en Supabase, preferencias e importación/exportación
  * ============================================================================
- *  Según el documento de especificaciones, la plataforma no usa servidor:
- *  todo se guarda en el LocalStorage del navegador y, si está vacío, se carga
- *  la «semilla» (data.js + data-catalogo.js).
+ *  Recursos y categorías viven en Supabase (tablas «recursos» y
+ *  «categorias»), así todo el profesorado ve lo mismo. Si las tablas están
+ *  vacías, se usa la «semilla» (data.js + data-catalogo.js) y, si quien
+ *  entra es administración, se guarda en Supabase.
  *
- *  Claves usadas:
- *    eduinclusiva_catalog_store_v1   → recursos (nombre del documento)
- *    eduinclusiva_categories_v1      → categorías y subcategorías
- *    eduinclusiva_users_v1           → cuentas (contraseñas cifradas)
- *    eduinclusiva_prefs_v1           → preferencias (contraste, letra)
- *    sessionStorage: eduinclusiva_session → sesión iniciada
+ *  Para no reescribir todo en cada cambio, se recuerda lo último guardado
+ *  y solo se envían las filas nuevas o cambiadas, y se borran las quitadas.
+ *  Los guardados van en cola, uno detrás de otro.
  *
- *  Las funciones de guardado devuelven true/false para que la interfaz
- *  pueda avisar si el navegador se ha quedado sin espacio.
+ *  En el navegador solo quedan las preferencias:
+ *    localStorage: eduinclusiva_prefs_v1 → alto contraste y letra grande
+ *  (la sesión la guarda cloud.js).
  * ============================================================================
  */
 window.EduStorage = {
-  STORAGE_KEY: "eduinclusiva_catalog_store_v1",
-  CATEGORIES_KEY: "eduinclusiva_categories_v1",
-  USERS_KEY: "eduinclusiva_users_v1",
   PREFS_KEY: "eduinclusiva_prefs_v1",
-  SESSION_KEY: "eduinclusiva_session",
+  /** Filas por petición al guardar o borrar. */
+  BATCH_SIZE: 100,
 
   /* ------------------------------------------------------------------ */
   /* Utilidades internas                                                  */
@@ -79,112 +76,148 @@ window.EduStorage = {
   },
 
   /**
-   * Carga el catálogo desde LocalStorage o lo inicializa con la semilla.
-   * @returns {Array} Listado de recursos.
+   * Texto JSON con las claves ordenadas. Supabase (jsonb) devuelve las
+   * claves en otro orden; así se compara bien lo guardado con lo actual.
    */
-  loadCatalog() {
-    const stored = this._read(this.STORAGE_KEY);
-    if (Array.isArray(stored) && stored.length > 0) return stored;
-    const seed = this.buildInitialCatalog();
-    this.saveCatalog(seed);
-    return seed;
+  _canon(value) {
+    if (Array.isArray(value)) return `[${value.map((v) => this._canon(v)).join(",")}]`;
+    if (value && typeof value === "object") {
+      return `{${Object.keys(value)
+        .filter((k) => value[k] !== undefined)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${this._canon(value[k])}`)
+        .join(",")}}`;
+    }
+    return JSON.stringify(value);
+  },
+
+  /** Lo último guardado en Supabase: id → { canon, orden }. */
+  _synced: { recursos: new Map(), categorias: new Map() },
+  _queue: Promise.resolve(),
+  _pending: 0,
+
+  /** ¿Quedan cambios por guardar? (para avisar antes de cerrar). */
+  hasPendingSaves() {
+    return this._pending > 0;
   },
 
   /**
-   * Guarda el catálogo completo.
-   * @param {Array} catalog
-   * @returns {boolean} false si no hay espacio.
+   * Carga recursos y categorías de Supabase.
+   * @param {boolean} canWrite - true si es administración (guarda la semilla).
+   * @returns {Promise<{catalog:Array, categories:Array, seeded:boolean}>}
+   */
+  async loadAll(canWrite) {
+    const C = window.EduCloud;
+    const [catRows, resRows] = await Promise.all([
+      C.selectAll("categorias", "select=id,datos,orden&order=orden.asc,id.asc"),
+      C.selectAll("recursos", "select=id,datos,orden&order=orden.asc,id.asc")
+    ]);
+    const remember = (rows) => new Map(rows.map((r) => [r.id, { canon: this._canon(r.datos), orden: r.orden }]));
+    this._synced = { recursos: remember(resRows), categorias: remember(catRows) };
+
+    let categories = catRows.map((r) => r.datos);
+    let catalog = resRows.map((r) => r.datos);
+    let seeded = false;
+    if (!categories.length) {
+      categories = this._clone(window.INITIAL_CATEGORIES);
+      if (canWrite) {
+        await this.saveCategories(categories);
+        seeded = true;
+      }
+    }
+    if (!catalog.length) {
+      catalog = this.buildInitialCatalog();
+      if (canWrite) {
+        await this.saveCatalog(catalog);
+        seeded = true;
+      }
+    }
+    return { catalog, categories, seeded };
+  },
+
+  /**
+   * Guarda en Supabase solo lo que ha cambiado desde el último guardado.
+   * @param {string} table - «recursos» o «categorias».
+   * @param {Array} items - Lista completa actual.
+   * @param {Function} ordenFor - (índice, anterior) → posición a guardar.
+   * @returns {Promise<{upserted:number, deleted:number}>}
+   */
+  _sync(table, items, ordenFor) {
+    // Se copia ya: la lista puede cambiar mientras espera en la cola
+    const snapshot = items.map((item, i) => ({ id: item.id, datos: this._clone(item), canon: this._canon(item), i }));
+    this._pending++;
+    const run = async () => {
+      const synced = this._synced[table];
+      const seen = new Set();
+      const upserts = [];
+      for (const row of snapshot) {
+        seen.add(row.id);
+        const prev = synced.get(row.id);
+        const orden = ordenFor(row.i, prev);
+        if (!prev || prev.canon !== row.canon || prev.orden !== orden) upserts.push({ id: row.id, datos: row.datos, orden, canon: row.canon });
+      }
+      const removed = [...synced.keys()].filter((id) => !seen.has(id));
+      const C = window.EduCloud;
+      for (let k = 0; k < upserts.length; k += this.BATCH_SIZE) {
+        const chunk = upserts.slice(k, k + this.BATCH_SIZE);
+        await C.rest(table, {
+          method: "POST",
+          body: chunk.map(({ id, datos, orden }) => ({ id, datos, orden })),
+          prefer: "resolution=merge-duplicates,return=minimal"
+        });
+        chunk.forEach((r) => synced.set(r.id, { canon: r.canon, orden: r.orden }));
+      }
+      for (let k = 0; k < removed.length; k += this.BATCH_SIZE) {
+        const chunk = removed.slice(k, k + this.BATCH_SIZE);
+        const list = chunk.map((id) => `"${String(id).replace(/["\\]/g, "")}"`).join(",");
+        await C.rest(`${table}?id=in.(${encodeURIComponent(list)})`, { method: "DELETE", prefer: "return=minimal" });
+        chunk.forEach((id) => synced.delete(id));
+      }
+      return { upserted: upserts.length, deleted: removed.length };
+    };
+    const result = this._queue.then(run, run);
+    this._queue = result.catch(() => {});
+    return result.finally(() => this._pending--);
+  },
+
+  /**
+   * Guarda el catálogo. Los recursos nuevos van delante de los demás
+   * (posición negativa con la hora), como en la lista de administración.
+   * @returns {Promise}
    */
   saveCatalog(catalog) {
-    return this._write(this.STORAGE_KEY, catalog);
+    const first = this._synced.recursos.size === 0;
+    const base = first ? 0 : -Date.now() * 1000;
+    return this._sync("recursos", catalog, (i, prev) => (prev ? prev.orden : base + i));
   },
 
-  /* ------------------------------------------------------------------ */
-  /* Categorías                                                           */
-  /* ------------------------------------------------------------------ */
-  loadCategories() {
-    const stored = this._read(this.CATEGORIES_KEY);
-    if (Array.isArray(stored) && stored.length > 0) return stored;
-    const seed = this._clone(window.INITIAL_CATEGORIES);
-    this.saveCategories(seed);
-    return seed;
-  },
-
+  /** Guarda las categorías en su orden. @returns {Promise} */
   saveCategories(categories) {
-    return this._write(this.CATEGORIES_KEY, categories);
+    return this._sync("categorias", categories, (i) => i);
   },
 
-  /* ------------------------------------------------------------------ */
-  /* Usuarios                                                             */
-  /* ------------------------------------------------------------------ */
   /**
-   * Cifra una contraseña con una «sal» aleatoria (SHA-256).
-   * @returns {{salt:string, passwordHash:string}}
+   * Vuelve a la semilla original: borra lo añadido y restaura lo cambiado.
+   * Las cuentas no se tocan.
+   * @returns {Promise<{catalog:Array, categories:Array}>}
    */
-  hashPassword(password, salt) {
-    const s = salt || Math.random().toString(36).slice(2) + Date.now().toString(36);
-    return { salt: s, passwordHash: window.EduUtils.sha256(`${s}:${password}`) };
-  },
-
-  /** Carga las cuentas. La primera vez crea las de demostración. */
-  loadUsers() {
-    const stored = this._read(this.USERS_KEY);
-    if (Array.isArray(stored) && stored.length > 0) return stored;
-    const seed = (window.DEMO_USERS || []).map((u) => ({
-      id: window.EduUtils.uid("usr"),
-      username: u.username,
-      displayName: u.displayName,
-      role: u.role,
-      active: true,
-      createdAt: new Date().toISOString(),
-      ...this.hashPassword(u.password)
-    }));
-    this.saveUsers(seed);
-    return seed;
-  },
-
-  saveUsers(users) {
-    return this._write(this.USERS_KEY, users);
+  async resetToSeed() {
+    const categories = this._clone(window.INITIAL_CATEGORIES);
+    const catalog = this.buildInitialCatalog();
+    await this.saveCategories(categories);
+    await this.saveCatalog(catalog);
+    return { catalog, categories };
   },
 
   /* ------------------------------------------------------------------ */
-  /* Sesión y preferencias                                                */
+  /* Preferencias (solo en este navegador)                               */
   /* ------------------------------------------------------------------ */
-  loadSession() {
-    return this._read(this.SESSION_KEY, sessionStorage);
-  },
-
-  saveSession(session) {
-    return this._write(this.SESSION_KEY, session, sessionStorage);
-  },
-
-  clearSession() {
-    try {
-      sessionStorage.removeItem(this.SESSION_KEY);
-    } catch (e) {
-      /* sin acceso a sessionStorage: no hay nada que borrar */
-    }
-  },
-
   loadPrefs() {
     return this._read(this.PREFS_KEY) || { highContrast: false, largeText: false };
   },
 
   savePrefs(prefs) {
     return this._write(this.PREFS_KEY, prefs);
-  },
-
-  /**
-   * Borra recursos y categorías guardados y vuelve a la semilla original.
-   * Las cuentas de usuario NO se borran.
-   */
-  resetToSeed() {
-    try {
-      localStorage.removeItem(this.STORAGE_KEY);
-      localStorage.removeItem(this.CATEGORIES_KEY);
-    } catch (e) {
-      /* ignorado */
-    }
   },
 
   /* ------------------------------------------------------------------ */
